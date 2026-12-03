@@ -157,6 +157,24 @@ function renumberRows() {
   });
 }
 
+/** 表尾 counter: 上面有幾多個「已下載RCL」checkbox 已 tick */
+function updateMawbSummary() {
+  const el = $('mawb-tick-sum');
+  if (!el) return;
+  const rows = Array.from(document.querySelectorAll('#mawb-body tr'));
+  let total = 0;
+  let ticked = 0;
+  rows.forEach((tr) => {
+    const value = tr.querySelector('.mawb-value');
+    if (!value || !value.value.trim()) return; // 空白行唔計
+    total++;
+    const chk = tr.querySelector('.mawb-skip');
+    if (chk && chk.checked) ticked++;
+  });
+  el.textContent = `已下載RCL: ${ticked} / ${total}`;
+  el.title = `已勾選(已下載RCL) ${ticked} 個 · 未勾選 ${total - ticked} 個 · 合共 ${total} 個 MAWB`;
+}
+
 function renderMawbTable() {
   const tb = $('mawb-body');
   tb.innerHTML = '';
@@ -292,6 +310,7 @@ function updateMawbValidation() {
     msg.textContent = '';
     msg.className = '';
   }
+  updateMawbSummary();
 }
 
 /* ---------------- 設定 ---------------- */
@@ -339,6 +358,7 @@ function tickMawb(rawMawb) {
     }
   }
   mawbList = collectMawbList();
+  updateMawbSummary();
 }
 
 function connectSSE() {
