@@ -2,8 +2,78 @@
 
 /** 登入 (cargo.hactl.com 首頁 / ADFS SSO / COSAC-Plus 再登入) */
 
-const { findFirst, sel, waitForAny, logPageInfo } = require('./dom');
+const { findFirst, sel, waitForAny, logPageInfo, getAllText } = require('./dom');
 const { sleep } = require('./util');
+
+/** 密碼被網站拒絕: 呼叫端見到呢個錯誤必須停, 唔可以重試登入 */
+class PasswordRejectedError extends Error {
+  constructor(message) {
+    super(message || 'HACTL 登入密碼不正確, 已停止。請更新密碼後再執行 (不會自動重試)');
+    this.name = 'PasswordRejectedError';
+    this.code = 'PASSWORD_REJECTED';
+  }
+}
+
+const PASSWORD_REJECT_RE =
+  /incorrect user id or password|incorrect password|invalid password|wrong password|user name or password is incorrect|username or password (is )?incorrect|帳號或密碼|密碼不正確|密碼錯誤|使用者名稱或密碼|用戶名稱或密碼|用户名或密码|密码不正确|密码错误/i;
+
+/** 頁面文字係咪密碼被拒 (純函數, 方便測試) */
+function passwordRejectReason(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t || !PASSWORD_REJECT_RE.test(t)) return null;
+  return 'HACTL 登入密碼不正確, 已停止。請更新密碼後再執行 (不會自動重試)';
+}
+
+function isPasswordRejected(err) {
+  if (!err) return false;
+  if (err.code === 'PASSWORD_REJECTED' || err.name === 'PasswordRejectedError') return true;
+  const msg = String(err.message || err);
+  return /HACTL 登入密碼不正確|登入失敗: 頁面仍在登入表單|PASSWORD_REJECTED/.test(msg);
+}
+
+async function readCredentialError(page) {
+  const fromDom = await page
+    .evaluate(() => {
+      const nodes = document.querySelectorAll('#errorText, #errorMessage, #error, .error, [role="alert"]');
+      return Array.from(nodes)
+        .map((n) => (n.innerText || n.textContent || '').trim())
+        .filter(Boolean)
+        .join('\n');
+    })
+    .catch(() => '');
+  const hit = passwordRejectReason(fromDom);
+  if (hit) return hit;
+  const all = await getAllText(page).catch(() => '');
+  return passwordRejectReason(all);
+}
+
+/** 提交後: 一見密碼錯誤文字就停; 成功先至係密碼框消失而且冇錯誤 */
+async function assertLoginAccepted(page, log, screenshot) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 20000) {
+    const bad = await readCredentialError(page);
+    if (bad) {
+      await screenshot(page, '04-login-failed');
+      log('⛔ ' + bad, 'error');
+      throw new PasswordRejectedError(bad);
+    }
+    const stillPwd = await findFirst(page, ['input[type="password"]'], { timeout: 800 });
+    if (!stillPwd) {
+      const bad2 = await readCredentialError(page);
+      if (bad2) {
+        await screenshot(page, '04-login-failed');
+        log('⛔ ' + bad2, 'error');
+        throw new PasswordRejectedError(bad2);
+      }
+      return;
+    }
+    await sleep(700);
+  }
+  await screenshot(page, '04-login-failed');
+  const msg = 'HACTL 登入密碼不正確 (頁面仍在登入表單), 已停止。請更新密碼後再執行 (不會自動重試)';
+  log('⛔ ' + msg, 'error');
+  throw new PasswordRejectedError(msg);
+}
 
 async function loginIfPresent(context, page, cfg, log, screenshot) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -68,19 +138,9 @@ async function loginIfPresent(context, page, cfg, log, screenshot) {
       log('等待登入結果 ...');
 
       await page.waitForLoadState('domcontentloaded', { timeout: 60000 }).catch(() => {});
-      await sleep(2000);
-
-      // 等待登入表單消失 (最多 25 秒), 確認登入成功
-      const t0 = Date.now();
-      let stillPwd = await findFirst(page, ['input[type="password"]'], { timeout: 3000 });
-      while (stillPwd && Date.now() - t0 < 25000) {
-        await sleep(1500);
-        stillPwd = await findFirst(page, ['input[type="password"]'], { timeout: 3000 });
-      }
-      if (stillPwd) {
-        await screenshot(page, '04-login-failed');
-        throw new Error('登入失敗: 頁面仍在登入表單, 請檢查帳號/密碼');
-      }
+      await sleep(800);
+      // 密碼不對: 立刻停, 唔會再填一次
+      await assertLoginAccepted(page, log, screenshot);
       log('登入完成');
       await screenshot(page, '04-after-login');
       await logPageInfo(page, '登入完成後', log);
@@ -121,11 +181,14 @@ async function loginIfPresent(context, page, cfg, log, screenshot) {
         await loginBtn.click();
         log('已點擊登入按鈕 (自訂表單)');
         await page.waitForLoadState('domcontentloaded', { timeout: 60000 }).catch(() => {});
-        await sleep(2500);
-        const stillBtn = await findFirst(page, ['.ch-loginBtnText', '.ch-loginBtnLine'], { timeout: 3000 });
+        await sleep(800);
+        await assertLoginAccepted(page, log, screenshot);
+        const stillBtn = await findFirst(page, ['.ch-loginBtnText', '.ch-loginBtnLine'], { timeout: 1500 });
         if (stillBtn) {
           await screenshot(page, '04-login-failed');
-          throw new Error('登入失敗: 頁面仍在登入表單, 請檢查帳號/密碼');
+          const msg = 'HACTL 登入密碼不正確 (頁面仍在登入表單), 已停止。請更新密碼後再執行 (不會自動重試)';
+          log('⛔ ' + msg, 'error');
+          throw new PasswordRejectedError(msg);
         }
         log('登入完成 (自訂表單)');
         await screenshot(page, '04-after-login');
@@ -205,5 +268,11 @@ async function doLogin(context, page, cfg, log, screenshot) {
   return loginIfPresent(context, page, cfg, log, screenshot);
 }
 
-module.exports = { loginIfPresent, doLogin };
+module.exports = {
+  loginIfPresent,
+  doLogin,
+  PasswordRejectedError,
+  isPasswordRejected,
+  passwordRejectReason,
+};
 

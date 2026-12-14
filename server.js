@@ -73,6 +73,8 @@ let autoNextAt = 0;             // 下次自動執行嘅 timestamp (ms)
 let autoRunSeq = 0;             // 自動重查次數 (log 用)
 let lastAutoAirline = null;     // 最後用嘅 airline, 自動重查沿用
 let autoPauseNotified = false;  // 已就「全部已下載 → 暫停」出過 log (避免重複)
+let passwordHold = false;        // 密碼被拒 → 暫停自動重查, 直至用戶儲存新密碼
+let passwordHoldNotified = false;
 
 function broadcast(msg) {
   const s = JSON.stringify(msg);
@@ -98,12 +100,13 @@ function mawbAllDone() {
 function currentAutoState() {
   const cfg = loadConfig();
   const minutes = Math.max(0, Math.floor(Number(cfg.autoCheckMinutes) || 0));
-  const paused = minutes > 0 && mawbAllDone();
+  const paused = minutes > 0 && (mawbAllDone() || passwordHold);
   return {
     enabled: minutes > 0,
     minutes,
     nextAt: minutes > 0 && !paused && autoNextAt > 0 ? autoNextAt : 0,
-    pausedAllTicked: paused,
+    pausedAllTicked: minutes > 0 && mawbAllDone(),
+    pausedPassword: passwordHold,
   };
 }
 
@@ -120,8 +123,18 @@ function scheduleAutoCheck() {
   autoNextAt = 0;
   const cfg = loadConfig();
   const minutes = Math.max(0, Math.floor(Number(cfg.autoCheckMinutes) || 0));
-  const paused = minutes > 0 && mawbAllDone();
-  if (paused && !autoPauseNotified) {
+  const paused = minutes > 0 && (mawbAllDone() || passwordHold);
+  if (passwordHold && minutes > 0 && !passwordHoldNotified) {
+    passwordHoldNotified = true;
+    broadcast({
+      type: 'log',
+      ts: new Date().toISOString(),
+      level: 'warn',
+      text: '⏸ 自動重查暫停: HACTL 密碼不正確。更新密碼並儲存後先會再排程',
+    });
+  }
+  if (!passwordHold) passwordHoldNotified = false;
+  if (paused && !passwordHold && !autoPauseNotified) {
     autoPauseNotified = true;
     broadcast({
       type: 'log',
@@ -144,6 +157,7 @@ function onAutoCheck() {
   const cfg = loadConfig();
   const minutes = Math.max(0, Math.floor(Number(cfg.autoCheckMinutes) || 0));
   if (minutes <= 0) { scheduleAutoCheck(); return; }
+  if (passwordHold) { scheduleAutoCheck(); return; }
   if (mawbAllDone()) {
     // 等待期間用戶可能經 UI 改到全部 tick 晒 (config 已更新) → 唔執行, 直接暫停
     scheduleAutoCheck();
@@ -214,7 +228,10 @@ app.post('/api/config', (req, res) => {
   if (body.autoCheckMinutes !== undefined) {
     patch.autoCheckMinutes = Math.max(0, Math.floor(Number(body.autoCheckMinutes) || 0));
   }
-  if (typeof body.password === 'string' && body.password !== '') patch.password = body.password;
+  if (typeof body.password === 'string' && body.password !== '') {
+    patch.password = body.password;
+    passwordHold = false; // 用戶已更新密碼, 自動重查可以再排
+  }
   const next = saveConfig(patch);
   scheduleAutoCheck(); // 改咗間隔/開關 → 立即重新排程 (0 = 停用)
   res.json({ ok: true, hasPassword: !!next.password });
@@ -580,8 +597,9 @@ async function executeRun(acceptDateOverride, airlineOverride, acceptDateToOverr
   }
 
   running = false;
+  if (result && result.passwordRejected) passwordHold = true;
   broadcast({ type: 'run-end', run: { id: run.id, status: 'done', result }, mawbList: cfg.mawbList });
-  scheduleAutoCheck(); // 完成後自動排下一次 (如有開啟自動重查)
+  scheduleAutoCheck(); // 完成後自動排下一次 (密碼被拒則暫停, 直至儲存新密碼)
 }
 
 /* ---------------- 啟動 ---------------- */

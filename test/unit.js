@@ -222,4 +222,17 @@ t('mergePdfDomRecords: PDF 有幾條可用 AWB 行 → 全數保留', () => {
   assert.strictEqual(a[0].source, 'pdf');
 });
 
+const { passwordRejectReason, isPasswordRejected, PasswordRejectedError } = require('../src/automation/login');
+t('passwordRejectReason 認 ADFS 錯密碼', () => {
+  assert.ok(passwordRejectReason('Incorrect user ID or password. Type the correct user ID and password, and try again.'));
+  assert.ok(passwordRejectReason('The user name or password is incorrect.'));
+  assert.ok(passwordRejectReason('帳號或密碼錯誤'));
+  assert.strictEqual(passwordRejectReason('Password'), null);
+  assert.strictEqual(passwordRejectReason('Please sign in'), null);
+});
+t('isPasswordRejected 只認密碼被拒', () => {
+  assert.strictEqual(isPasswordRejected(new PasswordRejectedError('x')), true);
+  assert.strictEqual(isPasswordRejected(new Error('Target page, context or browser has been closed')), false);
+});
+
 console.log(`\n✅ ${pass} 個測試全部通過`);

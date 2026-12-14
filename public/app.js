@@ -47,6 +47,12 @@ function updateAutoChip() {
     el.title = '定時自動重查: 喺「設定」度改分鐘數, 0 = 關閉';
     return;
   }
+  if (autoStateUI.pausedPassword) {
+    el.textContent = '⏸ 自動重查: 已暫停 (密碼不正確)';
+    el.className = 'chip bad';
+    el.title = 'HACTL 密碼不正確, 已停止重試。更新密碼並儲存後先會再排程。';
+    return;
+  }
   if (autoStateUI.pausedAllTicked) {
     el.textContent = '⏸ 自動重查: 已暫停 (全部已下載)';
     el.className = 'chip mute';
@@ -69,6 +75,7 @@ function applyAutoState(s) {
   autoStateUI.minutes = Number(s.minutes) || 0;
   autoStateUI.nextAt = Number(s.nextAt) || 0;
   autoStateUI.pausedAllTicked = !!s.pausedAllTicked;
+  autoStateUI.pausedPassword = !!s.pausedPassword;
   updateAutoChip();
 }
 
@@ -391,7 +398,8 @@ function connectSSE() {
         $('sum-downloaded').textContent = r.downloaded.length;
         $('sum-skipped').textContent = r.skipped.length;
         $('sum-failed').textContent = r.failed.length;
-        if (r.error) logLine('執行有錯誤: ' + r.error, 'error');
+        if (r.passwordRejected) showPasswordPrompt();
+        else if (r.error) logLine('執行有錯誤: ' + r.error, 'error');
       }
       // 伺服器已自動 tick 已下載嘅 MAWB
       if (Array.isArray(msg.mawbList)) {
@@ -552,6 +560,49 @@ $('btn-run').addEventListener('click', async () => {
   } catch (e) {
     logLine('無法開始: ' + e.message, 'error');
   }
+});
+
+function showPasswordPrompt() {
+  const modal = $('pw-modal');
+  if (!modal) return;
+  $('pw-reason').innerHTML = '已停止, 不會自動重試。<br>請輸入新密碼並儲存, 之後再按「開始下載」。';
+  $('pw-msg').textContent = '';
+  $('pw-new').value = '';
+  modal.classList.remove('hidden');
+  $('pw-new').focus();
+}
+
+async function savePromptPassword() {
+  const password = $('pw-new').value;
+  if (!password) {
+    $('pw-msg').textContent = '請輸入新密碼';
+    return;
+  }
+  $('pw-msg').textContent = '儲存中...';
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const j = await r.json();
+    if (!j.ok) {
+      $('pw-msg').textContent = '儲存失敗';
+      return;
+    }
+    $('pw-modal').classList.add('hidden');
+    $('s-password').value = '';
+    $('s-password').placeholder = '已設定 (留空 = 不更改)';
+    logLine('✅ 已更新 HACTL 密碼。請再按「開始下載」(不會自動重試)。', 'info');
+  } catch (e) {
+    $('pw-msg').textContent = e.message;
+  }
+}
+
+$('pw-save').addEventListener('click', savePromptPassword);
+$('pw-later').addEventListener('click', () => $('pw-modal').classList.add('hidden'));
+$('pw-new').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') savePromptPassword();
 });
 
 $('btn-stop').addEventListener('click', async () => {

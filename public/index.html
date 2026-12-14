@@ -258,6 +258,21 @@
     <span id="dl-quicklook-tip" class="dl-quicklook-tip">按一下檔名亦可預覽</span>
   </div>
 
+  <div id="pw-modal" class="pw-modal hidden">
+    <div class="pw-box">
+      <h3>HACTL 密碼不正確</h3>
+      <p id="pw-reason">已停止, 不會自動重試。<br>請輸入新密碼並儲存, 之後再按「開始下載」。</p>
+      <label>新密碼
+        <input id="pw-new" type="password" autocomplete="new-password" placeholder="更新後的 HACTL 密碼">
+      </label>
+      <div class="pw-actions">
+        <button id="pw-save" class="btn primary" type="button">儲存新密碼</button>
+        <button id="pw-later" class="btn secondary" type="button">稍後</button>
+        <span id="pw-msg"></span>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast 通知 -->
   <div id="toasts" class="toasts"></div>
 

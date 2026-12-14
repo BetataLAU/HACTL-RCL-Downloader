@@ -13,7 +13,7 @@ const {
   formatAcceptDate,
   sleep,
 } = require('./util');
-const { doLogin, loginIfPresent } = require('./login');
+const { doLogin, loginIfPresent, isPasswordRejected } = require('./login');
 const { openCosacPlus, selectProfile, confirmProfile } = require('./cosac');
 const { enterCommand } = require('./command');
 const { processDateDay } = require('./process-date');
@@ -105,11 +105,21 @@ function pageAlive(page) {
   }
 }
 
-/** 錯誤訊息似唔似「頁面/瀏覽器已經關閉 / profile 鎖未釋放」→ 可以安全重試 */
-function isClosedError(msg) {
+/** 錯誤訊息似唔似「頁面/瀏覽器已經關閉 / profile 鎖未釋放」→ 可以安全重試
+ *  密碼被拒永遠唔當 closed, 避免 Chrome 重啟時再用同一個錯密碼登入 */
+function isClosedError(err) {
+  if (isPasswordRejected(err)) return false;
   return /closed|Target page|Execution context|ProcessSingleton|already in use|user data directory/i.test(
-    String(msg || '')
+    String((err && err.message) || err || '')
   );
+}
+
+function notePasswordRejected(results, err, log) {
+  const msg = (err && err.message) || 'HACTL 登入密碼不正確, 已停止。請更新密碼後再執行 (不會自動重試)';
+  results.passwordRejected = true;
+  results.error = msg;
+  log('⛔ 密碼不正確, 已停止, 不會重試。請在彈出視窗更新密碼。', 'error');
+  return msg;
 }
 
 /** 單次 run 內最多自動重啟 Chrome 嘅次數 (防 Chrome 一直 crash 嗰陣無限 loop) */
@@ -182,13 +192,14 @@ async function runAutomation(cfg, hooks) {
           ctx.context = context;
           return true;
         } catch (e) {
+          if (isPasswordRejected(e)) throw e;
           const msg = (e && e.message) || String(e);
           try { if (context) await context.close(); } catch {}
           context = null;
           page = null;
           keeper = null;
           log(`重啟 Chrome 失敗 (第 ${attempt} 次): ${msg}`, 'error');
-          if (!isClosedError(msg) || attempt === 3) return false;
+          if (!isClosedError(e) || attempt === 3) return false;
           await sleep(RELAUNCH_BACKOFF_MS);
         }
       }
@@ -212,12 +223,13 @@ async function runAutomation(cfg, hooks) {
         page = await bootToPal(context, cfg, log, screenshot, keeper);
         booted = true;
       } catch (e) {
+        if (isPasswordRejected(e)) throw e;
         const msg = (e && e.message) || String(e);
         try { if (context) await context.close(); } catch {}
         context = null;
         keeper = null;
         page = null;
-        if (!isClosedError(msg) || attempt === 2) throw e;
+        if (!isClosedError(e) || attempt === 2) throw e;
         log(`⚠ 首次進入 PAL 途中瀏覽器關閉 (${msg}), 自動重啟 Chrome 再試 ...`, 'warn');
         await sleep(2000);
         context = await launchOnce();
@@ -285,10 +297,14 @@ async function runAutomation(cfg, hooks) {
               ctx.page = page;
               recovered = true;
             } catch (e) {
+              if (isPasswordRejected(e)) {
+                notePasswordRejected(results, e, log);
+                giveUp = true;
+                break;
+              }
               const msg = (e && e.message) || String(e);
               log(`重新進入 PAL 失敗: ${msg}`, 'error');
-              if (!isClosedError(msg)) {
-                // 唔似係頁面/瀏覽器關閉引起 (例如帳號密碼錯) → 唔好亂重啟, 直接停
+              if (!isClosedError(e)) {
                 results.error = (results.error ? results.error + '; ' : '') + msg;
                 giveUp = true;
                 break;
@@ -305,7 +321,16 @@ async function runAutomation(cfg, hooks) {
               break;
             }
             relaunchCount++;
-            recovered = await relaunchBrowser('Chrome 已整個關閉/崩潰');
+            try {
+              recovered = await relaunchBrowser('Chrome 已整個關閉/崩潰');
+            } catch (e) {
+              if (isPasswordRejected(e)) {
+                notePasswordRejected(results, e, log);
+                giveUp = true;
+                break;
+              }
+              throw e;
+            }
             if (!recovered) {
               log('⚠ 重新啟動 Chrome 失敗, 中止後續下載 (已下載嘅檔案唔受影響)', 'error');
               results.error =
@@ -321,8 +346,9 @@ async function runAutomation(cfg, hooks) {
         try {
           dayInfo = await processDateDay(ctx, dateStr);
         } catch (e) {
+          if (isPasswordRejected(e)) throw e;
           const msg = (e && e.message) || String(e);
-          if (!/closed|Target page|Execution context/i.test(msg)) throw e;
+          if (!isClosedError(e)) throw e;
           log(`⚠ ${dateStr} 處理期間頁面關閉 (${msg}), 自動重試 ...`, 'warn');
           dayInfo = { interrupted: true };
         }
@@ -344,13 +370,13 @@ async function runAutomation(cfg, hooks) {
         // 「重入 PAL」或「成個 Chrome 重啟」再續, 已下載嗰啲會自動跳過。
       }
       if (giveUp) {
-        log('⚠ 多次未能恢復頁面, 跳過之後日期', 'warn');
+        if (!results.passwordRejected) log('⚠ 多次未能恢復頁面, 跳過之後日期', 'warn');
         break;
       }
     }
 
     // 用戶清單中未出現過嘅 MAWB (可能尚未交收 / 未有 RCL)
-    if (hasUserList) {
+    if (hasUserList && !results.passwordRejected) {
       const missing = Array.from(userTrackSet).filter((k) => !seenMawbKeys.has(k));
       if (missing.length) {
         log(`ℹ ${missing.length} 筆 MAWB 未喺搜尋結果出現 (可能尚未交收 / 未有 RCL): ${missing.join(', ')}`);
@@ -358,7 +384,9 @@ async function runAutomation(cfg, hooks) {
     }
   } catch (e) {
     const msg = e.message || String(e);
-    if (/closed|Target page|Execution context/i.test(msg)) {
+    if (isPasswordRejected(e)) {
+      if (!results.passwordRejected) notePasswordRejected(results, e, log);
+    } else if (/closed|Target page|Execution context/i.test(msg)) {
       // Save As 後 popup/頁面有時會自動閂; 唔當致命錯誤, 已下載檔案照保留
       log(`⚠ 瀏覽器頁面中途關閉: ${msg} (已下載嘅檔案不受影響; 重新執行會自動跳過已下載)`, 'warn');
     } else {

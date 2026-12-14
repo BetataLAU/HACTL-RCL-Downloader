@@ -342,6 +342,56 @@ th {
   display: none !important;
 }
 
+.pw-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+}
+
+.pw-box {
+  background: #fff;
+  border-radius: 10px;
+  padding: 18px 20px;
+  width: min(460px, calc(100% - 32px));
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+}
+
+.pw-box h3 {
+  margin: 0 0 8px;
+}
+
+.pw-box p {
+  margin: 0 0 12px;
+  color: #b91c1c;
+}
+
+.pw-box label {
+  display: block;
+  font-size: 14px;
+}
+
+.pw-box input {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 15px;
+}
+
+.pw-actions {
+  margin-top: 14px;
+}
+
+#pw-msg {
+  color: #b91c1c;
+  font-size: 13px;
+}
+
 .card-head {
   display: flex;
   align-items: center;
