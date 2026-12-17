@@ -6,6 +6,7 @@ const express = require('express');
 const fs = require('fs');
 const { loadConfig, saveConfig } = require('./config');
 const { listSheets, inspectSheet } = require('./xls/inspect');
+const { stampedXlsName, stripXlsPrefix } = require('./xls/naming');
 
 const router = express.Router();
 const path = require('path');
@@ -25,8 +26,8 @@ router.get('/xls/download', (req, res) => {
     res.status(404).json({ ok: false, error: '伺服器上未有 XLS 檔案 (請先上傳)' });
     return;
   }
-  // 上傳時會加 Date.now() 前綴, 下載時去掉, 畀返原本檔名
-  const cleanName = path.basename(file).replace(/^\d{10,}-/, '') || path.basename(file);
+  // 伺服器檔名已帶 YYYYMMDD-TTTT 前綴 (例 20261218-0114 HC HIN LISTING.xlsx), 下載時照用
+  const cleanName = path.basename(file);
   res.setHeader('Cache-Control', 'no-store');
   res.download(file, cleanName, (err) => {
     if (err && !res.headersSent) res.status(500).json({ ok: false, error: '下載 XLS 失敗: ' + err.message });
@@ -56,8 +57,9 @@ router.post('/xls/upload', express.raw({ type: () => true, limit: '100mb' }), as
     const cfg = loadConfig();
     const dir = path.join(__dirname, '..', 'data', 'xls', String(cfg.activeProfile || 'default'));
     fs.mkdirSync(dir, { recursive: true });
-    const safe = path.basename(name).replace(/[^\w.\- ()]/g, '_') || 'upload.xlsx';
-    const target = path.join(dir, `${Date.now()}-${safe}`);
+    const safe = stripXlsPrefix(name).replace(/[^\w.\- ()]/g, '_') || 'upload.xlsx';
+    // 伺服器檔名: YYYYMMDD-TTTT 原檔名 (例 20261218-0114 HC HIN LISTING.xlsx)
+    const target = path.join(dir, stampedXlsName(safe));
     fs.writeFileSync(target, req.body);
     const sheets = await listSheets(target);
     saveConfig({ xlsSync: { ...(loadConfig().xlsSync || {}), file: target, enabled: true } });

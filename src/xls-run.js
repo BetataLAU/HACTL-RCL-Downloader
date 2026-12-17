@@ -5,9 +5,12 @@
  * 唔直接掂 express; executeRun 喺 automation 完結後呼叫
  */
 
+const path = require('path');
 const { parseRclPdf } = require('./rcl/parse-pdf');
 const { extractFromDetailText, domQualityOk } = require('./rcl/extract-text');
 const { syncFromRecords } = require('./xls/sync');
+const { restampXlsFile } = require('./xls/naming');
+const { loadConfig, saveConfig } = require('./config');
 
 /** PDF record 要有 11 位 mawb 先叫「可用」(header-only 補唔到 Acceptance MAWB 都當無效) */
 function pdfRecUsable(r) {
@@ -94,6 +97,21 @@ async function syncRunToXls(cfg, result, log) {
   const records = await recordsFromDownloads(result && result.downloaded, log);
   if (log) log(`XLS 同步候選 records: ${records.length} 筆`);
   const out = await syncFromRecords({ file: xs.file, sheet: xs.sheet || undefined, records, log });
+  /* 同步有寫入 → 伺服器檔名更新做而家時間 YYYYMMDD-TTTT + 儲存新路徑 */
+  if (out && out.ok && out.changed && out.file) {
+    const before = out.file;
+    const after = restampXlsFile(before, new Date());
+    if (after !== before) {
+      out.file = after;
+      try {
+        const cur = loadConfig().xlsSync || {};
+        saveConfig({ xlsSync: { ...cur, file: after } });
+      } catch (e) {
+        if (log) log(`XLS 改名後儲存設定失敗: ${e.message}`, 'warn');
+      }
+      if (log) log(`XLS 檔名已更新: ${path.basename(before)} → ${path.basename(after)}`);
+    }
+  }
   return out;
 }
 

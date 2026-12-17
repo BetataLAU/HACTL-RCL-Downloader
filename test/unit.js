@@ -235,4 +235,33 @@ t('isPasswordRejected 只認密碼被拒', () => {
   assert.strictEqual(isPasswordRejected(new Error('Target page, context or browser has been closed')), false);
 });
 
+/* ---------- XLS 伺服器檔名 YYYYMMDD-TTTT ---------- */
+const { xlsStamp, hasXlsStamp, stripXlsPrefix, stampedXlsName, restampXlsFile } = require('../src/xls/naming');
+t('xlsStamp 格式 YYYYMMDD-TTTT', () => {
+  assert.strictEqual(xlsStamp(new Date(2026, 11, 18, 1, 4)), '20261218-0104');
+  assert.strictEqual(xlsStamp(new Date(2026, 0, 2, 23, 59)), '20260102-2359');
+});
+t('stampedXlsName 加/換前綴, 支援舊 Date.now() 前綴', () => {
+  const d = new Date(2026, 11, 18, 1, 14);
+  assert.strictEqual(stampedXlsName('HC HIN LISTING.xlsx', d), '20261218-0114 HC HIN LISTING.xlsx');
+  assert.strictEqual(stampedXlsName('1797139440820-HC HIN LISTING.xlsx', d), '20261218-0114 HC HIN LISTING.xlsx');
+  assert.strictEqual(stampedXlsName('20261218-0114 HC HIN LISTING.xlsx', d), '20261218-0114 HC HIN LISTING.xlsx');
+  assert.strictEqual(stripXlsPrefix('1797139440820-HC HIN LISTING.xlsx'), 'HC HIN LISTING.xlsx');
+  assert.strictEqual(hasXlsStamp('20261218-0114 HC HIN LISTING.xlsx'), true);
+  assert.strictEqual(hasXlsStamp('1797139440820-HC HIN LISTING.xlsx'), false);
+});
+t('restampXlsFile 用舊 Date.now() 前綴時間改名', () => {
+  const fsy = require('fs');
+  const osy = require('os');
+  const pathy = require('path');
+  const dir = fsy.mkdtempSync(pathy.join(osy.tmpdir(), 'xls-name-'));
+  const legacy = pathy.join(dir, '1797139440820-HC HIN LISTING.xlsx');
+  fsy.writeFileSync(legacy, 'x');
+  const out = restampXlsFile(legacy);
+  assert.strictEqual(pathy.basename(out), xlsStamp(new Date(1797139440820)) + ' HC HIN LISTING.xlsx');
+  assert.ok(fsy.existsSync(out));
+  assert.ok(!fsy.existsSync(legacy));
+  fsy.rmSync(dir, { recursive: true, force: true });
+});
+
 console.log(`\n✅ ${pass} 個測試全部通過`);

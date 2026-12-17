@@ -146,6 +146,8 @@ node server.js
 
 ### 📊 劉鏘鏘: DL RCL 同時自動更新 XLS (v0.3+)
 
+- 伺服器上嘅 XLS 檔名會自動加 `YYYYMMDD-TTTT` 前綴 (本地時間, 例 `20261218-0114 HC HIN LISTING.xlsx`):
+  上傳時用上傳時間, 同步成功寫入後更新做當時時間; 下載時亦沿用此檔名。Server 啟動時會自動將舊 `Date.now()` 前綴檔名遷移。
 - 「XLS 同步」卡:揀/拖 `HC HIN LISTING.xlsx`(預設建議 = project root 嗰份),揀 worksheet(預設最左張=當月)。
 - 每次執行完成後,會將下載到嘅 RCL 抽返數值 (詳細頁 DOM → 唔夠先由 RCL PDF fallback),自動:
   - 只改「A 欄 = 11 位數字」嘅資料行,block header / `.` / `TOTAL n MAWB` 行一律唔郁;

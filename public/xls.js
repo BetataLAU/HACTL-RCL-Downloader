@@ -232,7 +232,9 @@
       const es = new EventSource('/api/events');
       es.addEventListener('xls-summary', (ev) => {
         try {
-          renderIssues(JSON.parse(ev.data).out);
+          const out = JSON.parse(ev.data).out;
+          renderIssues(out);
+          if (out && out.ok) checkInfo(); // 同步後檔名可能更新 (YYYYMMDD-TTTT), 順手刷新顯示
         } catch { /* ignore */ }
       });
     } catch { /* ignore */ }

@@ -9,6 +9,7 @@ const { runAutomation } = require('./src/automation');
 const systemOpen = require('./src/system-open');
 const archiver = require('archiver');
 const { syncRunToXls } = require('./src/xls-run');
+const { migrateAllXlsFiles } = require('./src/xls/naming');
 const profileApi = require('./src/routes-profile');
 const xlsApi = require('./src/routes-xls');
 
@@ -666,6 +667,12 @@ const server = app.listen(PORT, HOST, () => {
   console.log(`  請用瀏覽器開啟: http://localhost:${PORT}`);
   if (HOST !== '127.0.0.1') console.log(`  LAN 存取: http://${HOST}:${PORT} (請自行考慮安全性)`);
   console.log('==================================================');
+  try {
+    const renamed = migrateAllXlsFiles();
+    for (const r of renamed) {
+      console.log(`  XLS 檔名已加時間前綴: ${require('path').basename(r.from)} → ${require('path').basename(r.to)}`);
+    }
+  } catch {}
   scheduleAutoCheck(); // 起動時由設定檔恢復自動重查排程
   if (!NO_OPEN) {
     systemOpen.openUrl(`http://localhost:${PORT}`).catch(() => {});
