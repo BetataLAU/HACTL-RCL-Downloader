@@ -30,6 +30,38 @@
     return '/api/file?name=' + encodeURIComponent(name) + (dl ? '&dl=1' : '');
   }
 
+  /** 下載單一檔案到「而家呢部電腦」(經 server 串流, 唔受檔案喺主機影響) */
+  function downloadFile(name) {
+    if (!name) return;
+    const a = document.createElement('a');
+    a.href = fileUrl(name, true);
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('⬇ 開始下載: ' + name, 'info', null, 3000);
+  }
+
+  /** 批次 ZIP 下載: names 空 = server 上全部 RCL PDF */
+  function downloadZip(names) {
+    const list = Array.isArray(names) ? names.filter(Boolean) : [];
+    let url = '/api/download-zip';
+    if (list.length) {
+      const q = new URLSearchParams();
+      list.forEach((n) => q.append('names', n));
+      url += '?' + q.toString();
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('⬇ 開始下載 ZIP' + (list.length ? ` (${list.length} 份)` : ' (全部)'), 'info', null, 4000);
+  }
+
   function apiPost(url, body) {
     return fetch(url, {
       method: 'POST',
@@ -605,8 +637,7 @@
   function batchDownload() {
     const names = selectedNames();
     if (!names.length) return;
-    names.forEach((n, i) => setTimeout(() => downloadFile(n), i * 250));
-    toast('已送出 ' + names.length + ' 個下載', 'info', null, 4000);
+    downloadZip(names);
   }
 
   function batchPreview() {
@@ -719,6 +750,10 @@
 
   function bind() {
     $('btn-dl-folder').addEventListener('click', osOpenFolder);
+    $('btn-dl-zip-all').addEventListener('click', () => {
+      if (!files.length) { toast('冇可下載嘅檔案', 'info'); return; }
+      downloadZip(files.map((f) => f.name));
+    });
     $('btn-dl-refresh').addEventListener('click', () => refreshDownloads(true));
     $('dl-dir').addEventListener('click', copyDir);
     $('dl-filter').addEventListener('input', renderRows);

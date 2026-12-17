@@ -16,6 +16,23 @@ function defaultSuggestion() {
   return fs.existsSync(p) ? p : null;
 }
 
+/** 從伺服器下載而家同步緊嘅 XLS 檔 (最新版本; 任何電腦經網站都下載到) */
+router.get('/xls/download', (req, res) => {
+  const cfg = loadConfig();
+  const xs = cfg.xlsSync || {};
+  const file = xs.file && fs.existsSync(xs.file) ? xs.file : defaultSuggestion();
+  if (!file || !fs.existsSync(file)) {
+    res.status(404).json({ ok: false, error: '伺服器上未有 XLS 檔案 (請先上傳)' });
+    return;
+  }
+  // 上傳時會加 Date.now() 前綴, 下載時去掉, 畀返原本檔名
+  const cleanName = path.basename(file).replace(/^\d{10,}-/, '') || path.basename(file);
+  res.setHeader('Cache-Control', 'no-store');
+  res.download(file, cleanName, (err) => {
+    if (err && !res.headersSent) res.status(500).json({ ok: false, error: '下載 XLS 失敗: ' + err.message });
+  });
+});
+
 /** 讀返當前 profile 嘅 xlsSync + 檢查檔案 */
 router.get('/xls/info', async (req, res) => {
   const cfg = loadConfig();

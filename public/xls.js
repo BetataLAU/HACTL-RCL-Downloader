@@ -55,6 +55,22 @@
 
   /* ---------------- XLS 卡 UI ---------------- */
 
+  /** 顯示伺服器檔案名 (完整路徑收埋喺 title/dataset, 唔使遠端用戶見到 C:\...) */
+  function setFileDisplay(fullPath) {
+    const inp = el('xls-file');
+    if (!inp) return;
+    const full = String(fullPath || '').trim();
+    inp.dataset.full = full;
+    inp.title = full;
+    inp.value = full ? full.split(/[\\/]/).pop() : '';
+  }
+
+  function getFileFull() {
+    const inp = el('xls-file');
+    if (!inp) return '';
+    return String(inp.dataset.full || inp.value || '').trim();
+  }
+
   function applyConfig(cfg) {
     const card = el('card-xls');
     const cardHin = el('card-hin');
@@ -63,7 +79,7 @@
     if (!card || cfg.activeProfile !== 'liu') return;
 
     const xs = cfg.xlsSync || {};
-    if (xs.file && el('xls-file')) el('xls-file').value = xs.file;
+    if (xs.file) setFileDisplay(xs.file);
     if (el('xls-enabled')) el('xls-enabled').checked = !!xs.enabled;
     if (xs.sheet) {
       const sel = el('xls-sheet');
@@ -117,7 +133,7 @@
       info.file = r.xlsSync && r.xlsSync.file;
       renderInfo(info);
       if (info.sheets) fillSheetOptions(info.sheets, r.xlsSync && r.xlsSync.sheet);
-      if (el('xls-file') && r.xlsSync && r.xlsSync.file) el('xls-file').value = r.xlsSync.file;
+      if (r.xlsSync && r.xlsSync.file) setFileDisplay(r.xlsSync.file);
       if (info.ok) msg('✅ 檢查完成');
       else msg('⚠ ' + (info.error || '檢查失敗'), true);
     } catch (e) {
@@ -126,7 +142,7 @@
   }
 
   async function saveSettings() {
-    const file = el('xls-file') ? el('xls-file').value.trim() : '';
+    const file = getFileFull();
     const sheet = el('xls-sheet') ? el('xls-sheet').value : '';
     const enabled = el('xls-enabled') ? el('xls-enabled').checked : false;
     if (!file) {
@@ -169,7 +185,7 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || r.status);
-      if (el('xls-file')) el('xls-file').value = j.file;
+      setFileDisplay(j.file);
       fillSheetOptions(j.sheets, '');
       if (j.xlsSync && j.xlsSync.enabled && el('xls-enabled')) el('xls-enabled').checked = true;
       msg('✅ 已上傳: ' + j.file);

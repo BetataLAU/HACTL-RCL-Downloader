@@ -95,8 +95,11 @@
       <h2>📊 XLS 同步 (劉鏘鏘)</h2>
       <div class="xls-hint">DL RCL 嘅同時自動更新 HC HIN LISTING (只改 11 位 MAWB 資料行; 差異會寫入 remark + 下面通知)</div>
       <div class="grid">
-        <label class="wide">XLS 檔案
-          <input id="xls-file" type="text" placeholder="按「揀檔案」上傳, 或貼路徑">
+        <label class="wide">XLS 檔案 (伺服器)
+          <div class="xls-file-row">
+            <input id="xls-file" type="text" readonly placeholder="按「揀/拖 XLS 檔案」上傳">
+            <a id="btn-xls-download" class="btn secondary small xls-dl-btn" href="/api/xls/download" download title="從伺服器下載最新嘅 XLS (同步後嘅版本)">⬇ 下載 XLS</a>
+          </div>
         </label>
         <label>Worksheet
           <select id="xls-sheet"></select>
@@ -142,6 +145,7 @@
           <span id="dl-platform" class="chip mute" title="Server 平台"></span>
           <span id="dl-mode" class="chip mute" title="你而家點樣連線"></span>
           <button id="btn-dl-folder" class="btn secondary small local-only" title="喺系統檔案管理員開啟儲存資料夾">📂 開啟資料夾</button>
+          <button id="btn-dl-zip-all" class="btn secondary small" title="將伺服器上全部 RCL PDF 打包成 ZIP 下載到本機">⬇ 全部 ZIP</button>
           <button id="btn-dl-refresh" class="btn secondary small" title="重新整理">🔄</button>
         </div>
       </div>
@@ -164,7 +168,7 @@
 
       <div id="dl-batch" class="dl-batch hidden">
         <span>已選 <b id="dl-batch-n">0</b> 份</span>
-        <button id="btn-batch-download" class="btn secondary small">⬇ 批次下載</button>
+        <button id="btn-batch-download" class="btn secondary small" title="將已選檔案打包成 ZIP 下載">⬇ 批次下載 (ZIP)</button>
         <button id="btn-batch-preview" class="btn secondary small">🔍 預覽第一份</button>
         <button id="btn-batch-clear" class="btn secondary small">✕ 清除</button>
       </div>

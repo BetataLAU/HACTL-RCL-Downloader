@@ -112,6 +112,17 @@ node server.js
 - **勾選多行** → 批次下載 / 預覽第一份
 - 下載任務完成會彈 toast「新下載」+ 一鍵動作; 新檔喺表格會有「新」badge
 
+### 🌐 經 Cloudflare Tunnel 由任何電腦使用 (rcl.betata.net)
+
+- Server (公司電腦) 行 `node server.js` (預設 listen `127.0.0.1:3003`), `cloudflared` tunnel 指去 `http://localhost:3003`。
+- **已下載檔案**: 全部喺 server 嘅儲存資料夾。任何電腦開 `https://rcl.betata.net` 都喺「📂 已下載檔案」卡:
+  - 每行按 **⬇** = 單一 PDF 下載到該部電腦;
+  - 勾選多行 → **⬇ 批次下載 (ZIP)**; 或按 **⬇ 全部 ZIP** = 一次過打包下載全部 RCL PDF;
+  - 亦可用直連 `https://rcl.betata.net/api/file?name=<檔名>&dl=1`。
+- **XLS 同步 (劉鏘鏘)**: server 自動更新 server 上嘅 XLS; 「XLS 檔案」欄位而家顯示檔名 + **⬇ 下載 XLS** 按鈕,
+  任何電腦按一下即可下載 server 最新同步版本 (`/api/xls/download`), 唔使再理 server 路徑。
+- **本機限定動作**: 經 tunnel/反向代理連入時, 會自動當作遠端 viewer, 「開啟資料夾 / 系統開啟」等主機動作會隱藏及回 403。
+
 ### 測試用環境變數
 
 - `NO_OPEN=1`: server 啟動時唔會自動開瀏覽器 (例如自動化測試)

@@ -7,6 +7,7 @@ const os = require('os');
 const { loadConfig, saveConfig, DATA_DIR, getProfilesMeta } = require('./src/config');
 const { runAutomation } = require('./src/automation');
 const systemOpen = require('./src/system-open');
+const archiver = require('archiver');
 const { syncRunToXls } = require('./src/xls-run');
 const profileApi = require('./src/routes-profile');
 const xlsApi = require('./src/routes-xls');
@@ -37,8 +38,14 @@ function currentSaveDir() {
   return cfg.saveDir && cfg.saveDir.trim() ? cfg.saveDir : path.join(os.homedir(), 'Downloads');
 }
 
-/** Viewer 係咪同 server 同一部機 (決定「喺 OS 開」動作可用性) */
+/** Viewer 係咪同 server 同一部機 (決定「喺 OS 開」動作可用性)
+ *  注意: 經 Cloudflare Tunnel / 反向代理入嚟嘅請求, remoteAddress 都會係 127.0.0.1,
+ *  所以要睇 proxy headers + Host, 唔可以單靠 socket IP。 */
 function viewerIsLocal(req) {
+  const h = req.headers || {};
+  if (h['cf-connecting-ip'] || h['cf-ray'] || h['x-forwarded-for'] || h['x-real-ip'] || h['forwarded']) return false;
+  const host = String(h.host || '').toLowerCase().replace(/:\d+$/, '');
+  if (host && !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) return false;
   const ip = req.socket.remoteAddress || '';
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
@@ -304,10 +311,59 @@ app.get('/api/file', (req, res) => {
     return;
   }
   const dl = req.query.dl === '1';
+  if (dl) res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Disposition', (dl ? 'attachment' : 'inline') + '; filename="' + path.basename(full) + '"');
   res.sendFile(full, (err) => {
     if (err && !res.headersSent) res.status(500).json({ ok: false, error: '讀取檔案失敗' });
   });
+});
+
+/** 批次 ZIP 下載 (任何電腦經網站都下載到 server 上嘅 RCL PDF)
+ *  ?names=a&names=b (只揀指定檔) ; 唔畀 names = 全部 RCL PDF */
+app.get('/api/download-zip', (req, res) => {
+  const dir = currentSaveDir();
+  const raw = req.query.names;
+  let wanted = [];
+  if (Array.isArray(raw)) wanted = raw.flatMap((s) => String(s).split(','));
+  else if (typeof raw === 'string' && raw.trim()) wanted = raw.split(',');
+  wanted = [...new Set(wanted.map((s) => s.trim()).filter(Boolean))];
+
+  let list = [];
+  if (wanted.length) {
+    list = wanted
+      .map(safeFilePath)
+      .filter((p) => p && fs.existsSync(p) && / RCL\.pdf$/i.test(path.basename(p)));
+  } else {
+    try {
+      list = fs
+        .readdirSync(dir)
+        .filter((f) => / RCL\.pdf$/i.test(f))
+        .map((f) => path.join(dir, f))
+        .filter((p) => fs.existsSync(p));
+    } catch {
+      list = [];
+    }
+  }
+  if (!list.length) {
+    res.status(404).json({ ok: false, error: '冇可下載嘅檔案' });
+    return;
+  }
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="RCL-${stamp}.zip"`);
+  res.setHeader('Cache-Control', 'no-store');
+  const archive = archiver('zip', { zlib: { level: 6 } });
+  archive.on('warning', (err) => {
+    if (err && err.code !== 'ENOENT') console.error('[zip] warning:', err.message);
+  });
+  archive.on('error', (err) => {
+    console.error('[zip] error:', err.message);
+    if (!res.headersSent) res.status(500).json({ ok: false, error: '打包 ZIP 失敗: ' + err.message });
+    else res.end();
+  });
+  archive.pipe(res);
+  for (const full of list) archive.file(full, { name: path.basename(full) });
+  archive.finalize();
 });
 
 /* 以下三個「系統開啟」動作: 檔案喺 server 嗰部機, 所以淨係畀本機 viewer 用 */
