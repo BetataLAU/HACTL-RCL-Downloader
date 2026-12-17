@@ -26,7 +26,7 @@ F2 → Save As(按 SPACE)→ 自動儲存 PDF, 檔名正確。已下載嘅 MAWB 
 ## 啟動方法
 
 1. **雙擊 `start.bat`** (第一次會自動 `npm install`, 需連接互聯網, 約 1-2 分鐘)。
-2. 瀏覽器會自動開啟 **http://localhost:3090** (如沒有, 手動打開)。
+2. 瀏覽器會自動開啟 **http://localhost:3003** (如沒有, 手動打開)。
 3. 在「設定」卡輸入你的 HACTL **帳號 / 密碼**, 確認儲存資料夾 (預設是你的下載資料夾), 按 **儲存設定**。
    - 密碼留空 = 不更改已儲存的密碼 (日後改密碼只需重新輸入一次)。
 4. 在「執行下載」卡: Accept Date 預設是今天 (格式 `15AUG26`), Airline 預設 `QR`, 按 **開始下載**。
@@ -52,7 +52,7 @@ F2 → Save As(按 SPACE)→ 自動儲存 PDF, 檔名正確。已下載嘅 MAWB 
 ```
 HACTL RCL/
 ├─ start.bat          # 一鍵啟動
-├─ server.js          # 本地網頁伺服器 + API (http://localhost:3090)
+├─ server.js          # 本地網頁伺服器 + API (http://localhost:3003)
 ├─ src/
 │  ├─ automation.js   # Playwright 自動化核心 (可調整 selector)
 │  └─ config.js       # 設定檔讀寫
@@ -98,7 +98,7 @@ export HOST=0.0.0.0  # macOS / Linux
 node server.js
 ```
 
-之後喺其他機開 `http://<主機IP>:3090`。
+之後喺其他機開 `http://<主機IP>:3003`。
 📡 **遠端檢視時**,「系統開啟 / 喺檔案管理員顯示」會自動隱藏 (檔案喺主機), 淨係留返 頁內預覽 / 下載 / 複製路徑。因為 `data/config.json` 存有 HACTL 帳密, 遠端使用請自行加 VPN / 防火牆 / 認證限制。
 
 ### 📂 已下載檔案卡可以用嘅嘢

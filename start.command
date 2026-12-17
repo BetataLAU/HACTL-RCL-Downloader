@@ -18,7 +18,7 @@ fi
 echo ""
 echo "============================================="
 echo "   HACTL RCL Auto Download Tool"
-echo "   瀏覽器會自動開啟 http://localhost:3090"
+echo "   瀏覽器會自動開啟 http://localhost:3003"
 echo "   (如冇自動開, 請手動開啟)"
 echo "   關閉此視窗或按 Ctrl+C 即可停止"
 echo "============================================="

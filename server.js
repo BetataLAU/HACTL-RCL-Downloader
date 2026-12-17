@@ -12,7 +12,7 @@ const profileApi = require('./src/routes-profile');
 const xlsApi = require('./src/routes-xls');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3090;
+const PORT = Number(process.env.PORT) || 3003;
 const HOST = process.env.HOST || '127.0.0.1'; // 想畀 LAN 其他機開 UI 先至改做 0.0.0.0
 const NO_OPEN = process.env.NO_OPEN === '1';   // =1 時唔自動開瀏覽器 (測試用)
 
@@ -619,7 +619,7 @@ const server = app.listen(PORT, HOST, () => {
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     console.error(`[ERROR] 端口 ${PORT} 已被其他程式佔用。`);
-    console.error(`        可改用其他端口: 先設定環境變數 PORT=3091 再執行 node server.js`);
+    console.error(`        可改用其他端口: 先設定環境變數 PORT=3004 再執行 node server.js`);
   } else {
     console.error('[ERROR]', e);
   }

@@ -23,7 +23,7 @@ if not exist node_modules (
 echo.
 echo =============================================
 echo   HACTL RCL Auto Download Tool
-echo   Open http://localhost:3090 in your browser
+echo   Open http://localhost:3003 in your browser
 echo   (the browser should open automatically)
 echo   Close this window or press Ctrl+C to stop
 echo =============================================

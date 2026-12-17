@@ -2,6 +2,7 @@
 node_modules/
 .browser-data/
 screenshots/
+rcl-autostart.log
 
 # 執行期間產生嘅數據/設定檔 (config.json 有密碼、profiles 有公司 MAWB、dom-inspect 有貨運資料)
 data/
